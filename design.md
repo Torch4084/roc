@@ -7779,7 +7779,13 @@ none for a name whose type has no variable (`s` in `(s, _) = pair`), whose
 use instantiates the lookup all the same; and the use's edge
 (`LiteralEdge.use` at the use) instantiates the lookup's callee at the
 lookup's substitution with those variables at the use's types. The lookup
-itself is no edge. Boxy lowers the declaration at each use and reads the
+itself is no edge, unless a compile-time root evaluates the declaration where
+it is written: a hoisted extraction of a name it binds whose type is closed
+(`(s, _) = pair` with `s : Str`), or the validation of a refutable
+destructure. Such a root lowers the lookup in place, so the lookup is an edge
+there, at its own substitution, whose declaration variables no use relates
+and so name a sealed instance (`publishLiteralArgumentRoots`). Boxy lowers
+the declaration at each use and reads the
 lookup's literal arguments from the use's edge (`Builder.destructured_use`);
 Monotype reads the instance its closed type names. A variable of the declaration the name does not mention, and any
 variable no scheme around an edge quantifies and that is not decided, is

@@ -23309,9 +23309,15 @@ fn publishLiteralArgumentRoots(
     // so the value has no instance to evaluate.
     var valueless_bindings = collections.DenseMapUnmanaged(CIR.Pattern.Idx, void).empty;
     defer valueless_bindings.deinit(allocator);
+    // The expressions hoisted roots evaluate, kept only where a destructuring
+    // scheme alias's lookup could be one of them (below).
+    var root_computed_exprs = collections.DenseMapUnmanaged(CIR.Expr.Idx, void).empty;
+    defer root_computed_exprs.deinit(allocator);
+    const has_destructured_aliases = bodies.index().destructured_aliases.len != 0;
     for (roots.roots.items()) |root| {
         const body = root.hoisted_body orelse continue;
         if (body == .valueless_binding) try valueless_bindings.put(allocator, body.valueless_binding, {});
+        if (has_destructured_aliases) if (root.expr.get()) |expr| try root_computed_exprs.put(allocator, expr, {});
     }
     // The entry wrappers of valueless bindings' constant roots, in template
     // order. Such a root is never requested, so its wrapper's body is never
@@ -23421,12 +23427,6 @@ fn publishLiteralArgumentRoots(
     // validation) lowers the lookup where it is written, so there the lookup
     // is an edge, whose variables no use relates and which therefore names a
     // sealed instance (design.md "Polymorphic Constants").
-    var root_computed_exprs = collections.DenseMapUnmanaged(CIR.Expr.Idx, void).empty;
-    defer root_computed_exprs.deinit(allocator);
-    for (roots.roots.items()) |root| {
-        if (root.hoisted_body == null) continue;
-        if (root.expr.get()) |expr| try root_computed_exprs.put(allocator, expr, {});
-    }
     for (bodies.index().destructured_aliases) |alias| switch (bodies.statement(alias.statement).data) {
         .decl => |decl| if (!root_computed_exprs.contains(decl.expr)) try destructured_lookups.put(allocator, decl.expr, {}),
         .promoted_proc, .var_, .var_uninitialized, .reassign, .crash, .dbg, .expr, .expect, .for_, .while_, .infinite_loop, .breakable_loop, .break_, .return_, .rejected_method_decl, .import_, .alias_decl, .where_alias_decl, .nominal_decl, .type_anno, .type_var_alias, .runtime_error => checkedArtifactInvariant("a destructuring scheme alias is not a declaration", .{}),

@@ -1,37 +1,43 @@
 //! Regression test for https://github.com/roc-lang/roc/issues/13900.
 //!
-//! A method of a nominal type destructures a top-level tuple constant whose
-//! list holds a tag of the type's nested `Msg` alias, wrapped in another
-//! nominal type. The program checks and lowers to LIR under both
-//! specialization strategies.
+//! `ask`'s output tag union is implicitly open, so `ask` is a polymorphic
+//! constant, and a declaration destructuring it is a destructuring scheme
+//! alias. A name it binds whose type is closed (`first : Str`) is hoisted
+//! into a compile-time root that evaluates the declaration where it is
+//! written, as is the validation of a refutable destructure of it. Both
+//! lower under both specialization strategies.
 const std = @import("std");
 const base = @import("base");
 const harness = @import("lower_to_lir_harness.zig");
 
-test "issue 13900: a method destructuring a top-level tuple of a nominal and a list of tags lowers" {
+test "issue 13900: a hoisted name from destructuring a polymorphic constant lowers" {
     for ([_]base.SpecializationStrategy{ .lss, .boxy }) |strategy| {
         try harness.expectLowersToLirWithOptions(
-            \\Effect(m) := [Log(m)]
-            \\
-            \\Quote := { quote : Str }.{
-            \\    Msg : [
-            \\        Another,
-            \\        ServerReturned(Str),
-            \\    ]
-            \\
-            \\    update_page : Quote, Quote.Msg, {} -> (Quote, {}, List(Effect(Quote.Msg)))
-            \\    update_page = |model, msg, shared|
-            \\        match msg {
-            \\            Another => {
-            \\                (first, effects) = ask
-            \\                (first, shared, effects)
-            \\            }
-            \\            _ => (model, shared, [])
-            \\        }
+            \\f : {} -> (Str, {}, [A, B])
+            \\f = |shared| {
+            \\    (first, e) = ask
+            \\    (first, shared, e)
             \\}
             \\
-            \\ask : (Quote, List(Effect(Quote.Msg)))
-            \\ask = (Quote.{ quote: "hi" }, [Log(Another)])
+            \\ask : (Str, [A, B])
+            \\ask = ("hi", A)
+            \\
+            \\main! = |_args| Ok({})
+        , .{ .specialization_strategy = strategy });
+    }
+}
+
+test "issue 13900: a refutable destructure of a polymorphic constant lowers" {
+    for ([_]base.SpecializationStrategy{ .lss, .boxy }) |strategy| {
+        try harness.expectLowersToLirWithOptions(
+            \\f : {} -> (Str, {})
+            \\f = |shared| {
+            \\    (A, s) = ask
+            \\    (s, shared)
+            \\}
+            \\
+            \\ask : ([A, B], Str)
+            \\ask = (A, "hi")
             \\
             \\main! = |_args| Ok({})
         , .{ .specialization_strategy = strategy });
