@@ -6,7 +6,6 @@
 //! into a compile-time root that evaluates the declaration where it is
 //! written, as is the validation of a refutable destructure of it. Both
 //! lower under both specialization strategies.
-const std = @import("std");
 const base = @import("base");
 const harness = @import("lower_to_lir_harness.zig");
 
