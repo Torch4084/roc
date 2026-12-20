@@ -23414,8 +23414,21 @@ fn publishLiteralArgumentRoots(
     var destructured_substs = DestructuredSubsts{};
     defer destructured_substs.deinit(allocator);
 
+    // A destructuring scheme alias's declaration computes nothing where it
+    // is declared: each use lowers it at that use's instance, so its lookup
+    // is no edge of its own. A compile-time root that evaluates the
+    // declaration itself (a name's extraction, or the destructure's
+    // validation) lowers the lookup where it is written, so there the lookup
+    // is an edge, whose variables no use relates and which therefore names a
+    // sealed instance (design.md "Polymorphic Constants").
+    var root_computed_exprs = collections.DenseMapUnmanaged(CIR.Expr.Idx, void).empty;
+    defer root_computed_exprs.deinit(allocator);
+    for (roots.roots.items()) |root| {
+        if (root.hoisted_body == null) continue;
+        if (root.expr.get()) |expr| try root_computed_exprs.put(allocator, expr, {});
+    }
     for (bodies.index().destructured_aliases) |alias| switch (bodies.statement(alias.statement).data) {
-        .decl => |decl| try destructured_lookups.put(allocator, decl.expr, {}),
+        .decl => |decl| if (!root_computed_exprs.contains(decl.expr)) try destructured_lookups.put(allocator, decl.expr, {}),
         .promoted_proc, .var_, .var_uninitialized, .reassign, .crash, .dbg, .expr, .expect, .for_, .while_, .infinite_loop, .breakable_loop, .break_, .return_, .rejected_method_decl, .import_, .alias_decl, .where_alias_decl, .nominal_decl, .type_anno, .type_var_alias, .runtime_error => checkedArtifactInvariant("a destructuring scheme alias is not a declaration", .{}),
     };
     const Collector = struct {
